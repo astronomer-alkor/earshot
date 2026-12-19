@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+*.log
+
+# yours: settings, the phone's key, conversation ids, files from the agent
+config.toml
+token.txt
+state.json
+files/
+
+# downloaded or generated
+models/
+samples/
+ios/*.xcodeproj
+ios/*Info.plist
+ios/build/

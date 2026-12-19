@@ -1,0 +1,52 @@
+name: Earshot
+options: {bundleIdPrefix: com.example, deploymentTarget: {iOS: "18.0"}}    # your own prefix and team to run on a phone
+settings:
+  base: {DEVELOPMENT_TEAM: ""}
+targets:
+  Earshot:
+    type: application
+    platform: iOS
+    sources: [Sources, Shared]
+    dependencies: [{target: Plaque}]
+    settings:
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1"
+      CODE_SIGN_STYLE: Automatic
+      MARKETING_VERSION: "0.1"
+      CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Earshot
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio, bluetooth-central, voip]
+        NSSupportsLiveActivities: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSMicrophoneUsageDescription: To hear you and the word “Claude”. Audio goes only to your Mac.
+        NSBluetoothAlwaysUsageDescription: To start a conversation with the M button on Marshall headphones.
+        CFBundleURLTypes: [{CFBundleURLName: pair, CFBundleURLSchemes: [earshot]}]
+  Plaque:
+    type: app-extension
+    platform: iOS
+    sources: [Plaque, Shared]
+    settings:
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1"
+      CODE_SIGN_STYLE: Automatic
+      MARKETING_VERSION: "0.1"
+      CURRENT_PROJECT_VERSION: "1"
+      PRODUCT_BUNDLE_IDENTIFIER: com.example.Earshot.Plaque
+    info:
+      path: Plaque-Info.plist
+      properties:
+        CFBundleDisplayName: Earshot
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: {NSExtensionPointIdentifier: com.apple.widgetkit-extension}
+schemes:
+  Earshot:
+    build: {targets: {Earshot: all}}
+    run: {config: Release}

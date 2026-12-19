@@ -1,0 +1,94 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Earshot</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f2,#171614);--fg:light-dark(#22201c,#edeae3);--dim:light-dark(#6d685e,#a09a8d);--card:light-dark(#fff,#22201d);--line:light-dark(#dcd8ce,#3a3732);--on:#c8643c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui}
+main{max-width:640px;margin:0 auto;padding:24px 16px;display:grid;gap:16px}
+#btn{font:600 20px system-ui;padding:28px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:inherit;cursor:pointer;width:100%}
+#btn[data-s=listening]{background:var(--on);border-color:var(--on);color:#fff}#btn[data-s=speaking],#btn[data-s=thinking]{border-color:var(--on)}
+#btn small{display:block;font-weight:400;font-size:14px;opacity:.8}
+meter{width:100%;height:8px}
+fieldset{border:1px solid var(--line);border-radius:12px;display:grid;gap:10px;padding:14px;margin:0}
+label{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}select,input[type=range]{max-width:60%}select,button.s{font:inherit;padding:4px 8px}
+#log{display:grid;gap:8px}#log p{margin:0;padding:10px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);overflow-wrap:anywhere}
+#log .user{margin-left:40px}#log .dim{background:none;border:0;padding:0 4px;color:var(--dim);font-size:14px}#log .error{border-color:#b3261e}
+</style>
+<main>
+<button id="btn" data-s="off">Connecting…</button>
+<meter id="lvl" max="0.3" aria-label="Microphone level"></meter>
+<fieldset><legend>Settings</legend>
+<label>Microphone <select id="mic"><option value="">default</option></select></label>
+<label>Voice <span><select id="voice"></select> <button class="s" id="test">Play sample</button></span></label>
+<label>Model <select id="model"></select></label>
+<label><span>Pause before sending: <b id="sv"></b> s</span><input id="silence" type="range" min="0.6" max="3" step="0.1"></label>
+<label>Start on the word “Claude” (Клод) <input id="trigger" type="checkbox"></label>
+<label>Send only after the word “отправляй” <input id="stop_word" type="checkbox"></label>
+<label>New conversation <button class="s" id="fresh">Start over</button></label>
+</fieldset>
+<div id="log" aria-live="polite"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), LABEL={idle:['Press to talk','space or the headphone button'],listening:['Listening','pause or press again to send'],thinking:['Thinking…','press to cancel'],speaking:['Speaking','press to interrupt'],off:['No connection to the server','run uv run server.py']};
+let ws,state='off',ctx,mic=null,opening=false,queue=[],src=null,ended=null,tick;
+function log(cls,t){const p=document.createElement('p');p.className=cls;p.textContent=t;$('log').prepend(p)}
+function audio(){ctx??=new AudioContext();if(ctx.state=='suspended')ctx.resume();return ctx}
+function beep(f,d=.09,v=.12,at=0){const c=audio(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime+at;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(c.destination);o.start(t);o.stop(t+d)}
+const send=d=>ws?.readyState==1&&ws.send(JSON.stringify(d));
+// The microphone is open only while it is needed: an open one keeps Bluetooth headphones in call quality.
+const wantMic=()=>state=='listening'||(state=='idle'&&$('trigger').checked);
+async function syncMic(){
+  if(!wantMic()){if(mic){mic.stream.getTracks().forEach(t=>t.stop());mic.ctx.close();mic=null;$('lvl').value=0}return}
+  if(mic||opening)return;opening=true;
+  try{
+    const t0=performance.now(),id=$('mic').value;
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:1,echoCancellation:true,noiseSuppression:true}});
+    const c=new AudioContext({sampleRate:16000});
+    const code="registerProcessor('p',class extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(1024);this.n=0;this.s=0}process(i){const x=i[0][0];if(x)for(const v of x){this.s=Math.max(this.s,Math.abs(v));this.b[this.n++]=Math.max(-1,Math.min(1,v))*32767;if(this.n==1024){this.port.postMessage([this.b.slice().buffer,this.s]);this.n=0;this.s=0}}return true}})";
+    await c.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+    const n=new AudioWorkletNode(c,'p');let first=true;
+    n.port.onmessage=e=>{if(first){first=false;if(state=='listening')beep(880);const ms=Math.round(performance.now()-t0);if(ms>700)log('dim',`Microphone started in ${(ms/1000).toFixed(1)} s`)}$('lvl').value=e.data[1];if(wantMic()&&ws?.readyState==1)ws.send(e.data[0])};
+    c.createMediaStreamSource(stream).connect(n);mic={stream,ctx:c};if(c.state=='suspended')log('dim','Click the page once to turn on the microphone');await listMics();
+  }catch(e){log('error','Microphone did not open: '+e.message)}
+  opening=false;if(!wantMic())syncMic();
+}
+async function listMics(){const v=$('mic').value,d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='audioinput'&&x.deviceId!='default');$('mic').replaceChildren(new Option('default',''),...d.map(x=>new Option(x.label||'microphone',x.deviceId)));$('mic').value=v}
+function stopVoice(){queue=[];ended=null;if(src){src.onended=null;src.stop();src=null}}
+async function play(){if(src||state!='speaking')return;const b=queue.shift();if(!b){if(ended){send({type:'played',test:ended.test});ended=null}return}
+  src=audio().createBufferSource();src.buffer=b;src.connect(ctx.destination);src.onended=()=>{src=null;play()};src.start()}
+let chain=Promise.resolve();
+function setState(s){state=s;$('btn').dataset.s=s;let[a,b]=LABEL[s];if(s=='idle'&&$('trigger').checked)[a,b]=['Say “Claude”','or press space or the headphone button'];if(s=='listening'&&mic)beep(880);$('btn').replaceChildren(a,Object.assign(document.createElement('small'),{textContent:b}));
+  if(s!='speaking')stopVoice();clearInterval(tick);if(s=='thinking'){beep(520);tick=setInterval(()=>beep(300,.06,.05),2500)}if(s=='idle'&&ctx)beep(330,.15);syncMic()}
+function connect(){ws=new WebSocket(`ws://${location.host}/ws`);ws.binaryType='arraybuffer';
+  ws.onclose=()=>{setState('off');setTimeout(connect,1500)};
+  ws.onmessage=e=>{
+    if(typeof e.data!='string'){chain=chain.then(async()=>{const b=await audio().decodeAudioData(e.data);if(state=='speaking'){queue.push(b);play()}});return}
+    const d=JSON.parse(e.data);
+    if(d.type=='hello'){const saved=JSON.parse(localStorage.cfg||'{}'),c={...d.config,...saved};
+      $('voice').replaceChildren(...d.voices.map(v=>new Option(v,v)));$('model').replaceChildren(...d.models.map(v=>new Option(v,v)));
+      $('voice').value=c.voice;$('model').value=c.model;$('silence').value=c.silence;$('trigger').checked=c.trigger;$('stop_word').checked=c.stop_word;config();setState('idle')}
+    if(d.type=='state')setState(d.state);
+    if(d.type=='user')log('user',d.text);
+    if(d.type=='heard')log('dim',(d.trigger?'✓ heard “Claude”: ':'heard: ')+(d.text||'(silence)'));
+    if(d.type=='reply')log('reply',d.text);
+    if(d.type=='file'){log('reply','');const a=Object.assign(document.createElement('a'),{href:'/file/'+d.id,download:d.name,textContent:d.name});if(/\.(png|jpe?g|gif|webp)$/i.test(d.name))a.replaceChildren(Object.assign(new Image(),{src:a.href,alt:d.name,style:'max-width:100%'}));$('log').firstElementChild.replaceChildren(a)}
+    if(d.type=='error'){log('error',d.text);beep(180,.3)}
+    if(d.type=='timing')log('dim',`Reply in ${(d.total+d.silence).toFixed(1)} s: silence ${d.silence}, speech-to-text ${d.stt}, agent ${d.llm}, voice ${d.tts}`);
+    if(d.type=='speech_end')chain=chain.then(()=>{ended=d;play()});
+  }}
+function config(){$('sv').textContent=$('silence').value;const c={voice:$('voice').value,model:$('model').value,silence:+$('silence').value,trigger:$('trigger').checked,stop_word:$('stop_word').checked};localStorage.cfg=JSON.stringify(c);send({type:'config',...c})}
+function press(){audio();keepAlive();send({type:'press'})}
+for(const i of['voice','model','silence','trigger','stop_word'])$(i).onchange=()=>{config();if(state=='idle')setState('idle');else syncMic()};
+$('silence').oninput=()=>$('sv').textContent=$('silence').value;
+$('mic').onchange=()=>{if(mic){mic.stream.getTracks().forEach(t=>t.stop());mic.ctx.close();mic=null}syncMic()};
+$('btn').onclick=press;
+// Chrome keeps audio asleep until the first click on the page
+const wake=()=>{audio();mic?.ctx.resume()};addEventListener('pointerdown',wake);addEventListener('keydown',wake);
+$('test').onclick=()=>{audio();send({type:'voice_test'})};$('fresh').onclick=()=>{send({type:'new_thread'});log('dim','The next phrase starts a new thread')};
+onkeydown=e=>{if(e.code=='Space'&&!e.repeat&&!/SELECT|INPUT/.test(e.target.tagName)&&e.target.tagName!='BUTTON'){e.preventDefault();press()}};
+// A silent looping track makes the browser own the headphone play/pause button.
+let alive;function keepAlive(){if(alive)return;const n=8000*5,b=new DataView(new ArrayBuffer(44+n));[[0,0x52494646],[8,0x57415645],[12,0x666d7420],[36,0x64617461]].forEach(([o,v])=>b.setUint32(o,v));
+  b.setUint32(4,36+n,true);b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,8000,true);b.setUint16(32,1,true);b.setUint16(34,8,true);b.setUint32(40,n,true);for(let i=44;i<44+n;i++)b.setUint8(i,128);
+  alive=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));alive.loop=true;alive.play().catch(()=>{});
+  const h=()=>{log('dim','Headphone button received');alive.play().catch(()=>{});press()};navigator.mediaSession.metadata=new MediaMetadata({title:'Talking to Claude'});for(const a of['play','pause'])navigator.mediaSession.setActionHandler(a,h)}
+connect();
+</script></html>

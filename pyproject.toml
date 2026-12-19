@@ -1,0 +1,23 @@
+[project]
+name = "earshot"
+version = "0.1.0"
+description = "Talk to a coding agent through your headphones: iPhone app, local speech models on a Mac"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp",
+    "huggingface-hub",
+    "mlx-whisper",
+    "numpy",
+    "silero-vad",
+    "num2words",
+    "segno>=1.6.6",
+    "torch<2.16",          # 2.16 removed torch.jit.load, which both Silero models need
+]
+[dependency-groups]
+dev = ["pytest"]
+[tool.uv]
+package = false
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

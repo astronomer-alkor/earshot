@@ -1,0 +1,29 @@
+# Copy to config.toml and edit. Every line is optional.
+
+# What answers you:
+#   "demo"         repeats what it heard; needs no agent, good for checking sound and the phone
+#   "claude-code"  the Claude Code CLI
+#   "t3"           a thread in T3 Code; the only one that can also speak up about your other threads
+backend = "claude-code"
+
+# The folder the agent works in. It can do there whatever its own permissions allow.
+project = "~/code/my-project"
+
+port = 8737
+
+# Offered in the settings, the first one is the default. T3 Code needs full model ids.
+models = ["opus", "sonnet", "haiku"]
+
+# Names of people, products and places that Whisper should spell right.
+vocabulary = ["Kubernetes", "Postgres"]
+
+# --- claude-code ---
+claude_command = "claude"
+# Nobody can click "allow" by voice: without extra arguments Claude Code refuses tools that need permission.
+# Example: ["--allowedTools", "Read,Grep,Bash(git status)"]
+claude_args = []
+
+# --- t3 ---
+t3_command = "~/.t3/bin/t3"
+t3_database = "~/.t3/userdata/statev2.sqlite"
+t3_provider = "claudeAgent"
