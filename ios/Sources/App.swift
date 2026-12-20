@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
         WindowGroup {
             MainView().environmentObject(client).onOpenURL { client.pair($0) }
             #if DEBUG
-                .task { if let l = ProcessInfo.processInfo.environment["EARSHOT_PAIR"], let u = URL(string: l) { client.pair(u) } }
+                .task { if let l = ProcessInfo.processInfo.environment["EARSHOT_PAIR"], let u = URL(string: l), let p = Pairing(u, local: true) { client.accept(p) } }
             #endif
         }
     }
@@ -56,6 +56,14 @@ struct MainView: View {
             .toolbar { Button("Settings", systemImage: "gearshape") { settings = true } }
             .onChange(of: phase, initial: true) { if phase == .active { c.arm() } }
             .sheet(isPresented: $settings) { SettingsView().environmentObject(c) }
+            .onChange(of: c.pairing) { if c.pairing != nil { settings = false } }      // the question must not stay behind the sheet
+            .alert("Pair with this Mac?", isPresented: .init { c.pairing != nil } set: { if !$0 { c.pairing = nil } }, presenting: c.pairing) { p in
+                Button("Pair", role: c.replaced(by: p) == nil ? nil : .destructive) { c.accept(p) }
+                Button("Cancel", role: .cancel) {}
+            } message: { p in
+                Text("\(p.host)\n\nEverything you say will go there. Agree only if you have just scanned the code on your own Mac and the page there shows this address."
+                     + (c.replaced(by: p).map { "\n\nIt replaces \($0)." } ?? ""))
+            }
         }
     }
 }

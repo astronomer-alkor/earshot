@@ -21,6 +21,7 @@ import SwiftUI
     @Published var mButton = false       // the headphones' M button is connected
     @Published var online = false        // connected to the Mac, also between conversations
     @Published var warming = false       // the headset cuts words for a few seconds after its microphone opens
+    @Published var pairing: Pairing?     // an opened link that waits for the user's answer
     @AppStorage("url") var url = ""
     @AppStorage("voice") var voice = "eugene"
     @AppStorage("silence") var silence = 1.2
@@ -101,13 +102,30 @@ import SwiftUI
 
     // MARK: user actions
 
+    /// A link was opened. It may come from any page or message, so the user decides, see `accept`.
     func pair(_ link: URL) {
-        let q = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        guard let u = q.first(where: { $0.name == "url" })?.value, let t = q.first(where: { $0.name == "token" })?.value,
-              URL(string: u)?.scheme == "wss" || Self.debug && u.hasPrefix("ws://localhost") else { return add("error", "This code is not valid") }
-        url = u; Keychain.token = t
-        add("dim", "iPhone paired with the Mac")
-        if state == "stopped" { start() } else { reconnect() }
+        guard let p = Pairing(link, local: Self.debug) else { return add("error", "This code is not valid") }
+        guard let asked = pairing else { pairing = p; return }
+        if p == asked { return }
+        // one of the two may be a stranger's: the address must not change under the user's finger
+        pairing = nil
+        add("error", "Two different codes were opened, so neither was used. Scan the code on your Mac again")
+    }
+
+    /// The address of the paired Mac, when `p` would replace it with another one.
+    func replaced(by p: Pairing) -> String? {
+        guard paired, let now = URL(string: url).flatMap(Pairing.host), now != p.host else { return nil }
+        return now
+    }
+
+    func accept(_ p: Pairing) {
+        Keychain.token = p.token
+        guard Keychain.token == p.token else { return add("error", "The key was not saved, scan the code again") }
+        url = p.url
+        add("dim", "iPhone paired with \(p.host)")
+        retry = 0
+        reconnect()                     // also drops the old Mac's connection, which may be open between conversations
+        if state == "stopped" { start() }
     }
 
     private var onScreen: Bool { UIApplication.shared.applicationState != .background }
@@ -490,7 +508,9 @@ import SwiftUI
         Task {
             do {
                 while s === socket {
-                    switch try await s.receive() {
+                    let m = try await s.receive()
+                    guard s === socket else { return }      // paired with another Mac meanwhile
+                    switch m {
                     case .data(let d): if state == "speaking" { audio.speak(wav: d) }
                     case .string(let t): handle((try? JSONSerialization.jsonObject(with: Data(t.utf8))) as? [String: Any] ?? [:])
                     @unknown default: break

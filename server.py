@@ -538,6 +538,7 @@ async def pair(req: web.Request):
     link = f"earshot://pair?{urlencode({'url': f'wss://{name}/ws', 'token': token()})}"
     return web.Response(text="<!doctype html><meta charset=utf-8><title>Pair iPhone</title><body style='font:18px system-ui;"
                         "text-align:center;padding:40px;background:#fff;color:#222'><p>Scan with the iPhone camera. The app must already be installed.</p>"
+                        f"<p>It will ask about this address: <b>{name}</b></p>"
                         + segno.make(link, error="m").svg_inline(scale=6), content_type="text/html", headers={"Cache-Control": "no-store"})
 
 

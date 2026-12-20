@@ -75,7 +75,7 @@ You need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [Tailscale
    tailscale serve --bg --set-path /ws http://localhost:8737/ws
    tailscale serve --bg --set-path /file http://localhost:8737/file
    ```
-4. Open `http://localhost:8737/pair` on the Mac and scan the code with the phone's camera.
+4. Open `http://localhost:8737/pair` on the Mac and scan the code with the phone's camera. The app shows the address it is about to pair with: agree only if the page on the Mac shows the same one.
 
 ## Privacy and access
 
@@ -92,12 +92,12 @@ You need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [Tailscale
 - On an M4 Pro a short phrase takes about 0.6 s to recognise and 0.05 s to synthesise (medians of `bench/trigger.py`).
 - In the same benchmark, with synthetic voices and added rumble, the name was recognised 48 times out of 48. Ten of eleven other phrases never triggered it. The eleventh, a lone «Код» ("code"), did 8 times out of 12: Whisper hears «Кот», which is accepted as a misheard name. Real speech in a street will do worse; there is no benchmark for that.
 - You cannot interrupt by voice, only with a tap or a button.
-- The tests cover the conversation logic, backends, access rules and T3 events with fake audio and fake agents. The iOS app has no automated tests.
+- The tests cover the conversation logic, backends, access rules and T3 events with fake audio and fake agents. Of the iOS app only the check of pairing links has automated tests.
 
 ## Tests
 
 ```sh
-uv run pytest
+uv run pytest                 # needs swiftc, from Xcode or its command line tools
 uv run bench/trigger.py       # needs the models and ffmpeg
 ```
 
